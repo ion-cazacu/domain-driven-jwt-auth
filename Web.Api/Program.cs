@@ -1,0 +1,45 @@
+using Microsoft.AspNetCore.Identity;
+using Web.Api.Core.Domain.Identity;
+using Web.Api.Infrastructure.Data;
+using Web.Api.Infrastructure.Identity;
+
+namespace Web.Api;
+
+public class Program
+{
+    public static async Task Main(string[] args)
+    {
+        var host = CreateHostBuilder(args).Build();
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+
+            try
+            {
+                var appDbContext = services.GetRequiredService<AppDbContext>();
+                var roleManager = services.GetRequiredService<RoleManager<AppRole>>();
+
+                await AppIdentityDbInitializer.SeedDataAsync(appDbContext, roleManager);
+            }
+            catch (Exception ex)
+            {
+                var logger = services.GetRequiredService<ILogger<Program>>();
+                logger.LogError(ex, "An error occurred seeding the database.");
+            }
+        }
+
+        await host.RunAsync();
+    }
+
+    public static IHostBuilder CreateHostBuilder(string[] args)
+    {
+        return Host
+            .CreateDefaultBuilder(args)
+            .ConfigureAppConfiguration((_, b) =>
+            {
+                b.AddUserSecrets<Program>(optional: true).AddEnvironmentVariables();
+            })
+            .ConfigureWebHostDefaults(b => b.UseStartup<Startup>());
+    }
+}

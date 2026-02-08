@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Web.Api.Core.Domain.Identity;
+using Web.Api.Core.Constants;
 
 namespace Web.Api.Controllers;
 
-[Authorize(Policy = RoleConstants.Admin)]
+[Authorize(IdentityConstants.Permissions.Hr.View)]
 [Route("api/[controller]/")]
 [ApiController]
 public class ProtectedController : ControllerBase

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Web.Api.Core.Domain.Entities;
 using Web.Api.Core.Dtos;
 using Web.Api.Core.Dtos.UseCaseRequest;
@@ -23,19 +24,33 @@ public sealed class EmployeeCreateUseCase : IEmployeeCreateUseCase
     // todo: refactor to use transaction scope
     public async Task<bool> Handle(EmployeeCreateRequest message, IOutputPort<EmployeeCreateResponse> outputPort)
     {
+        var userResult = await _identityManager.CreateUserAsync(message.Email, message.Password, message.Roles);
+        if (userResult.IsFailure)
+        {
+            outputPort.Handle(new EmployeeCreateResponse(new[] { userResult.Error }));
+            return false;
+        }
+
+        var userId = userResult.Value.ToString();
+
+        var employee = new Employee(userResult.Value, message.FirstName, message.LastName);
+
         try
         {
-            var createResult = await _identityManager.CreateUserAsync(message.Email, message.Password, message.Roles);
-            
-            if (!createResult.Success)
+            await _employeeRepository.Add(employee);
+
+            var claims = new List<Claim>
             {
-                outputPort.Handle(new EmployeeCreateResponse(createResult.Errors));
+                new(Constants.IdentityConstants.Claims.EmployeeId, employee.Id.ToString()),
+                new(Constants.IdentityConstants.Claims.UserId, userId)
+            };
+
+            var claimsResult = await _identityManager.AddUserClaimsAsync(userId, claims);
+            if (claimsResult.IsFailure)
+            {
+                outputPort.Handle(new EmployeeCreateResponse(new[] { claimsResult.Error }));
                 return false;
             }
-
-            var employee = new Employee(createResult.UserId, message.FirstName, message.LastName);
-
-            await _employeeRepository.Add(employee);
 
             outputPort.Handle(new EmployeeCreateResponse(employee.Id, true));
             return true;

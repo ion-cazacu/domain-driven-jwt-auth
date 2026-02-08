@@ -11,57 +11,34 @@ public sealed class AuthExchangeRefreshTokenUseCase : IAuthExchangeRefreshTokenU
 {
     private readonly IJwtTokenValidator _jwtTokenValidator;
     private readonly IIdentityManager _identityManager;
-    private readonly IJwtFactory _jwtFactory;
-    private readonly ITokenFactory _tokenFactory;
 
     public AuthExchangeRefreshTokenUseCase(IJwtTokenValidator jwtTokenValidator,
-                                           IIdentityManager identityManager,
-                                           IJwtFactory jwtFactory,
-                                           ITokenFactory tokenFactory)
+                                           IIdentityManager identityManager)
     {
         _jwtTokenValidator = jwtTokenValidator;
         _identityManager = identityManager;
-        _jwtFactory = jwtFactory;
-        _tokenFactory = tokenFactory;
     }
 
     public async Task<bool> Handle(AuthExchangeRefreshTokenRequest message, IOutputPort<AuthExchangeRefreshTokenResponse> outputPort)
     {
         var claimPrincipal = _jwtTokenValidator.GetPrincipalFromToken(message.AccessToken, message.SigningKey);
-
         if (claimPrincipal == null)
         {
-            outputPort.Handle(new AuthExchangeRefreshTokenResponse([], false, "Invalid Token"));
+            outputPort.Handle(new AuthExchangeRefreshTokenResponse([], false, "Invalid Token."));
             return false;
         }
 
-        var userId = claimPrincipal.Claims.First(c => c.Type == IdentityConstants.Claims.UserId);
+        var userId = claimPrincipal.FindFirst(IdentityConstants.Claims.UserId);
+        //var userId = claimPrincipal.Claims.First(c => c.Type == IdentityConstants.Claims.UserId);
 
-        var validateResult = await _identityManager.ValidateUserRefreshTokenAsync(userId.Value, message.RefreshToken);
-
-        if (!validateResult.Success)
+        var result = await _identityManager.ExchangeRefreshTokenAsync(userId.Value, message.RefreshToken);
+        if (result.IsFailure)
         {
-            outputPort.Handle(new AuthExchangeRefreshTokenResponse(validateResult.Errors));
-            return false;
-        }
-
-        var jwtToken = await _jwtFactory.GenerateEncodedToken(validateResult.User, validateResult.Roles);
-        
-        var newRefreshToken = _tokenFactory.GenerateToken();
-
-        var updateResult = await _identityManager.UpdateUserRefreshTokenAsync(
-            validateResult.User,
-            newRefreshToken,
-            message.RefreshToken
-        );
-
-        if (!updateResult.Success)
-        {
-            outputPort.Handle(new AuthExchangeRefreshTokenResponse(updateResult.Errors));
+            outputPort.Handle(new AuthExchangeRefreshTokenResponse(new[] { result.Error }));
             return false;
         }
         
-        outputPort.Handle(new AuthExchangeRefreshTokenResponse(jwtToken, newRefreshToken, true));
+        outputPort.Handle(new AuthExchangeRefreshTokenResponse(result.Value.AccessToken, result.Value.RefreshToken, true));
         return true;
     }
 }

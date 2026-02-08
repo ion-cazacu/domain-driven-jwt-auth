@@ -1,25 +1,39 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using Web.Api.Core.Domain.Identity;
-using Web.Api.Infrastructure.Data;
+using Microsoft.Extensions.Options;
+using System.Security.Claims;
+using Web.Api.Core.Dtos.Identity;
 
 namespace Web.Api.Infrastructure.Identity;
 
 public static class AppIdentityDbInitializer
 {
-    public static async Task SeedDataAsync(AppDbContext appDbContext, RoleManager<AppRole> roleManager)
+    public static async Task SeedDataAsync(RoleManager<AppRole> roleManager, IOptions<IdentitySeedOptions> options)
     {
-        await SeedRoleDataAsync(appDbContext, roleManager);
+        await SeedRoleDataAsync(roleManager, options);
     }
 
-    private static async Task SeedRoleDataAsync(AppDbContext appDbContext, RoleManager<AppRole> roleManager)
+    private static async Task SeedRoleDataAsync(RoleManager<AppRole> roleManager, IOptions<IdentitySeedOptions> options)
     {
-        string[] roles = ["Admin"];
-
-        foreach (var role in roles)
+        foreach (var rolePermissions in options.Value.RolesPermissions)
         {
-            if (!await roleManager.RoleExistsAsync(role))
+            var roleName = rolePermissions.Name;
+            var permissions = rolePermissions.Permissions;
+
+            var role = await roleManager.FindByNameAsync(roleName);
+            if (role == null)
             {
-                await roleManager.CreateAsync(new AppRole(role));
+                role = new AppRole(roleName);
+                await roleManager.CreateAsync(role);
+            }
+
+            var existingClaims = await roleManager.GetClaimsAsync(role);
+
+            foreach (var permission in permissions)
+            {
+                if (!existingClaims.Any(c => c.Type == Core.Constants.IdentityConstants.PermissionClaimType && c.Value == permission))
+                {
+                    await roleManager.AddClaimAsync(role, new Claim(Core.Constants.IdentityConstants.PermissionClaimType, permission));
+                }
             }
         }
     }

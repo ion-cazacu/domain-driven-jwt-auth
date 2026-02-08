@@ -11,6 +11,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthExchangeRefreshTokenUseCase, AuthExchangeRefreshTokenUseCase>();
         services.AddScoped<IAuthSignInUseCase, AuthSignInUseCase>();
         services.AddScoped<IEmployeeCreateUseCase, EmployeeCreateUseCase>();
+        services.AddScoped<IEmployeeGetUseCase, EmployeeGetUseCase>();
         return services;
     }
 }

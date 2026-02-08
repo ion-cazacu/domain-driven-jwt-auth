@@ -1,5 +1,6 @@
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Dtos.UseCaseResponse;
 using Web.Api.Core.Interfaces;
 using Web.Api.Presenters;
@@ -10,6 +11,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddPresentation(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<IdentitySeedOptions>(configuration.GetSection("IdentitySeed"));
+
         services.AddWebConfiguration();
         services.AddOpenApiConfiguration();
         services.AddPresenters();
@@ -20,7 +23,7 @@ public static class DependencyInjection
     {
         services.AddCors(o => o.AddPolicy("AllowedOrigins", b =>
         {
-            b.WithOrigins("http://localhost:5173", "http://192.168.100.107:5173");
+            b.WithOrigins("http://localhost:5173");
             b.AllowAnyHeader();
             b.AllowAnyMethod();
             b.AllowCredentials();
@@ -70,12 +73,14 @@ public static class DependencyInjection
     private static IServiceCollection AddPresenters(this IServiceCollection services)
     {
         services.AddScoped<IOutputPort<AuthExchangeRefreshTokenResponse>, AuthExchangeRefreshTokenPresenter>();
-        services.AddScoped<AuthExchangeRefreshTokenPresenter>();
         services.AddScoped<IOutputPort<AuthSignInResponse>, AuthSignInPresenter>();
-        services.AddScoped<AuthSignInPresenter>();
-
         services.AddScoped<IOutputPort<EmployeeCreateResponse>, EmployeeCreatePresenter>();
+        services.AddScoped<IOutputPort<EmployeeGetResponse>, EmployeeGetPresenter>();
+
+        services.AddScoped<AuthExchangeRefreshTokenPresenter>();
+        services.AddScoped<AuthSignInPresenter>();
         services.AddScoped<EmployeeCreatePresenter>();
+        services.AddScoped<EmployeeGetPresenter>();
         return services;
     }
 }

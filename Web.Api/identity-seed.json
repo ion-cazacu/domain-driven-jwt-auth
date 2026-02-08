@@ -1,0 +1,21 @@
+{
+  "IdentitySeed": {
+    "RolesPermissions": [
+      {
+        "Name": "Admin",
+        "Permissions": [
+          "Permissions.Employee.View",
+          "Permissions.Employee.Create",
+          "Permissions.Employee.Edit",
+          "Permissions.Employee.Delete"
+        ]
+      },
+      {
+        "Name": "Hr",
+        "Permissions": [
+          "Permissions.Employee.View"
+        ]
+      }
+    ]
+  }
+}

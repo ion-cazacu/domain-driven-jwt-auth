@@ -1,3 +1,4 @@
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Interfaces;
 
 namespace Web.Api.Core.Dtos.UseCaseResponse;

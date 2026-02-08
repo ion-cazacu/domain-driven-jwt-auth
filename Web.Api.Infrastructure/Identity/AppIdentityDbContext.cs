@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Web.Api.Core.Domain.Identity;
 
 namespace Web.Api.Infrastructure.Identity;
 

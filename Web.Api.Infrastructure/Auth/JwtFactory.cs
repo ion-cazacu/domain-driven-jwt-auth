@@ -2,8 +2,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Principal;
-using Web.Api.Core.Domain.Identity;
-using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Infrastructure.Interfaces;
 
@@ -21,12 +20,12 @@ public sealed class JwtFactory : IJwtFactory
         ThrowIfInvalidOptions(_jwtOptions);
     }
 
-    public async Task<AccessToken> GenerateEncodedToken(AppUser user, IList<string> roles)
+    public async Task<AccessToken> GenerateEncodedToken(UserDto user)
     {
-        var claimsIdentity = GenerateClaimsIdentity(user, roles);
+        var claimsIdentity = GenerateClaimsIdentity(user);
 
         var claims = claimsIdentity.Claims.Concat([
-            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Sub, user.Email),
             new(JwtRegisteredClaimNames.Jti, await _jwtOptions.JtiGenerator()),
             new(JwtRegisteredClaimNames.Iat, ToUnixEpochDate(_jwtOptions.IssuedAt).ToString(), ClaimValueTypes.Integer64)
         ]);
@@ -56,23 +55,13 @@ public sealed class JwtFactory : IJwtFactory
         ArgumentNullException.ThrowIfNull(jwtOptions.JtiGenerator);
     }
 
-    private static ClaimsIdentity GenerateClaimsIdentity(AppUser user, IList<string> roles)
+    private static ClaimsIdentity GenerateClaimsIdentity(UserDto user)
     {
-        var claims = new List<Claim>
-        {
-            // remove if UserId is not used; or replace with JwtRegisteredClaimNames.Sub
-            new(Core.Constants.IdentityConstants.Claims.UserId, user.Id.ToString()),
-            new(Core.Constants.IdentityConstants.Claims.Email, user.Email),
-        };
+        var claims = user.UserClaims;
 
-        if (user.Employee != null)
+        foreach (var roleClaim in user.RoleClaims)
         {
-            claims.Add(new(Core.Constants.IdentityConstants.Claims.EmployeeId, user.Employee.Id.ToString()));
-        }
-
-        foreach (var role in roles)
-        {
-            claims.Add(new(Core.Constants.IdentityConstants.Claims.Role, role));
+            claims.Add(new(roleClaim.Type, roleClaim.Value));
         }
 
         return new ClaimsIdentity(new GenericIdentity(user.Email, "Token"), claims);

@@ -1,12 +1,9 @@
 using Microsoft.AspNetCore.Identity;
-using Web.Api.Core.Domain.Entities;
 
-namespace Web.Api.Core.Domain.Identity;
+namespace Web.Api.Infrastructure.Identity;
 
 public class AppUser : IdentityUser<Guid>
-{
-    public virtual Employee? Employee { get; set; }
-    
+{    
     public readonly List<RefreshToken> _refreshTokens = [];
     public IReadOnlyCollection<RefreshToken> RefreshTokens => _refreshTokens.AsReadOnly();
 
@@ -23,7 +20,7 @@ public class AppUser : IdentityUser<Guid>
         _refreshTokens.Add(refreshToken);
     }
 
-    public void RemoveRefreshTokens(string refreshToken)
+    public void RemoveRefreshTokens(string? refreshToken)
     {
         var tokenToRemove = RefreshTokens.SingleOrDefault(x => x.Token == refreshToken);
         if (tokenToRemove != null)

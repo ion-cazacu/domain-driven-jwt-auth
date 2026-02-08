@@ -1,4 +1,4 @@
-Domain Driven Jwt-based Authentication
+Domain-Driven authentication system using JWT and ASP.NET Core Identity
 
 🚀 Project Overview
 

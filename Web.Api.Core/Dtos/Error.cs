@@ -1,13 +1,7 @@
 namespace Web.Api.Core.Dtos;
 
-public sealed class Error
+public record Error(string Code, string Description)
 {
-    public string Code { get; set; }
-    public string Description { get; set; }
-
-    public Error(string code, string description)
-    {
-        Code = code;
-        Description = description;
-    }
+    public static readonly Error None = new(string.Empty, string.Empty);
+    public static readonly Error NullValue = new("Error.NullValue", "Value cannot be null.");
 }

@@ -1,13 +1,14 @@
-﻿using Web.Api.Core.Domain.Identity;
-using Web.Api.Core.Dtos.GatewayResponses.Repositories;
+﻿using System.Security.Claims;
+using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 
 namespace Web.Api.Core.Interfaces.Services;
 
 public interface IIdentityManager
 {
-    Task<UserCreateResponse> CreateUserAsync(string email, string password, IEnumerable<string> roles);
-    Task<UserValidateCredentialsResponse> ValidateUserCredentialsAsync(string email, string password);
-    Task<UserUpdateRefreshTokenResponse> UpdateUserRefreshTokenAsync(AppUser user, string newRefreshToken, string? oldRefreshToken);
-    Task<UserClearRefreshTokensResponse> RemoveUserRefreshTokensAsync(string userId);
-    Task<UserValidateRefreshTokenResponse> ValidateUserRefreshTokenAsync(string userId, string refreshToken);
+    Task<Result<Guid>> CreateUserAsync(string email, string password, IEnumerable<string> roles);
+    Task<Result<bool>> AddUserClaimsAsync(string userId, IEnumerable<Claim> claims);
+    Task<Result<UserDto>> GetUserByIdAsync(string userId);
+    Task<Result<AuthDto>> SignInAsync(string email, string password);
+    Task<Result<AuthDto>> ExchangeRefreshTokenAsync(string userId, string oldRefreshToken);
 }

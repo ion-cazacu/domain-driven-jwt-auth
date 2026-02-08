@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
-using Web.Api.Core.Domain.Identity;
-using Web.Api.Infrastructure.Data;
+using Microsoft.Extensions.Options;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Infrastructure.Identity;
 
 namespace Web.Api;
@@ -17,10 +17,9 @@ public class Program
 
             try
             {
-                var appDbContext = services.GetRequiredService<AppDbContext>();
                 var roleManager = services.GetRequiredService<RoleManager<AppRole>>();
-
-                await AppIdentityDbInitializer.SeedDataAsync(appDbContext, roleManager);
+                var options = services.GetRequiredService<IOptions<IdentitySeedOptions>>();
+                await AppIdentityDbInitializer.SeedDataAsync(roleManager, options);
             }
             catch (Exception ex)
             {
@@ -39,6 +38,7 @@ public class Program
             .ConfigureAppConfiguration((_, b) =>
             {
                 b.AddUserSecrets<Program>(optional: true).AddEnvironmentVariables();
+                b.AddJsonFile("identity-seed.json", optional: false, reloadOnChange: true);
             })
             .ConfigureWebHostDefaults(b => b.UseStartup<Startup>());
     }

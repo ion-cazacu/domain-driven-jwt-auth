@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Web.Api.Core.Domain.Entities;
 
-namespace Web.Api.Core.Domain.Identity;
+namespace Web.Api.Infrastructure.Identity;
 
 [Owned]
 public class RefreshToken : BaseEntity

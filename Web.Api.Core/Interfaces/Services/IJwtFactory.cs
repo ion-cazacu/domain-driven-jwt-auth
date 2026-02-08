@@ -1,9 +1,8 @@
-using Web.Api.Core.Domain.Identity;
-using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 
 namespace Web.Api.Core.Interfaces.Services;
 
 public interface IJwtFactory
 {
-    Task<AccessToken> GenerateEncodedToken(AppUser user, IList<string> roles);
+    Task<AccessToken> GenerateEncodedToken(UserDto user);
 }

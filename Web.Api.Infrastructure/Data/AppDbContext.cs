@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Web.Api.Core.Domain.Entities;
+using Web.Api.Infrastructure.Identity;
 
 namespace Web.Api.Infrastructure.Data;
 
@@ -18,8 +19,8 @@ public class AppDbContext : DbContext
             entity.ToTable("Employee");
             entity.HasKey(e => e.Id);
 
-            entity.HasOne(x => x.User)
-                .WithOne(x => x.Employee)
+            entity.HasOne<AppUser>()
+                .WithOne()
                 .HasForeignKey<Employee>(x => x.UserId);
         });
     }

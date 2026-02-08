@@ -1,4 +1,4 @@
-namespace Web.Api.Core.Dtos;
+namespace Web.Api.Core.Dtos.Identity;
 
 public sealed class AccessToken
 {

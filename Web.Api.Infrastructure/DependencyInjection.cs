@@ -5,16 +5,18 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-using Web.Api.Core.Domain.Identity;
 using Web.Api.Core.Interfaces.Gateway.Repositories;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Infrastructure.Auth;
+using Web.Api.Infrastructure.Auth.Authz;
 using Web.Api.Infrastructure.Data;
 using Web.Api.Infrastructure.Data.Repositories;
 using Web.Api.Infrastructure.Identity;
 using Web.Api.Infrastructure.Interfaces;
+using Web.Api.Infrastructure.Mapping;
 
 namespace Web.Api.Infrastructure;
 
@@ -22,6 +24,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddAutoMapper(o => o.AddProfile<MappingProfile>());
+
         services.AddPersistenceConfiguration(configuration);
         services.AddIdentityConfiguration();
         services.AddAuthConfiguration(configuration);
@@ -34,17 +38,31 @@ public static class DependencyInjection
         services.AddDbContext<AppIdentityDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
 
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
-        services.AddScoped<IIdentityRepository, IdentityRepository>();
         return services;
     }
 
     private static IServiceCollection AddIdentityConfiguration(this IServiceCollection services)
     {
-        services.AddIdentity<AppUser, AppRole>()
-            .AddEntityFrameworkStores<AppIdentityDbContext>()
-            .AddDefaultTokenProviders();
+        services.AddIdentity<AppUser, AppRole>(o =>
+        {
+            // User settings
+            o.User.RequireUniqueEmail = true;
 
-        services.Configure<IdentityOptions>(IdentityManager.ConfigureIdentityOptions);
+            // SignIn settings
+            // o.SignIn.RequireConfirmedEmail = true;
+
+            // Password settings
+            o.Password.RequireDigit = false;
+            o.Password.RequireLowercase = false;
+            o.Password.RequireUppercase = false;
+            o.Password.RequireNonAlphanumeric = false;
+            o.Password.RequiredLength = 6;
+
+            // Lockout settings
+            // o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        })
+        .AddEntityFrameworkStores<AppIdentityDbContext>()
+        .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityManager, IdentityManager>();
         return services;
@@ -97,14 +115,12 @@ public static class DependencyInjection
                 };
             });
 
-        services.AddAuthorizationBuilder()
-            .AddPolicy(RoleConstants.Admin, p => p.RequireRole(RoleConstants.Admin))
-            .AddPolicy(RoleConstants.Hr, p => p.RequireRole(RoleConstants.Hr));
-
         services.AddScoped<IJwtFactory, JwtFactory>();
         services.AddScoped<IJwtTokenHandler, JwtTokenHandler>();
         services.AddScoped<IJwtTokenValidator, JwtTokenValidator>();
         services.AddScoped<ITokenFactory, TokenFactory>();
+        services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationPolicyProvider, PermissionAuthorizationPolicyProvider>();
         return services;
     }
 }

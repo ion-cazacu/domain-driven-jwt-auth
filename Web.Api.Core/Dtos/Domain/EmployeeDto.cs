@@ -1,4 +1,4 @@
-﻿using Web.Api.Core.Domain.ValueObjects;
+using Web.Api.Core.Domain.ValueObjects;
 
 namespace Web.Api.Core.Dtos.Domain;
 

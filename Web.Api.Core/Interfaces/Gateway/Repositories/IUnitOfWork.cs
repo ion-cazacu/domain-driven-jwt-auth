@@ -1,4 +1,4 @@
-﻿namespace Web.Api.Core.Interfaces.Gateway.Repositories;
+namespace Web.Api.Core.Interfaces.Gateway.Repositories;
 
 /// <summary>
 /// Coordinates atomic persistence of staged domain repository changes.

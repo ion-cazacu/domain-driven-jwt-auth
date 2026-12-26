@@ -1,4 +1,4 @@
-﻿namespace Web.Api.Core.Dtos.Identity;
+namespace Web.Api.Core.Dtos.Identity;
 
 /// <summary>
 /// Authentication token pair returned by sign-in and refresh operations.

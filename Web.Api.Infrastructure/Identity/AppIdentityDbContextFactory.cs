@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Web.Api.Infrastructure.Shared;
 
 namespace Web.Api.Infrastructure.Identity;

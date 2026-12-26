@@ -1,4 +1,4 @@
-﻿namespace Web.Api.Core.Dtos.UseCaseRequest;
+namespace Web.Api.Core.Dtos.UseCaseRequest;
 
 /// <summary>
 /// Input command for rotating a refresh token into a new access/refresh token pair.

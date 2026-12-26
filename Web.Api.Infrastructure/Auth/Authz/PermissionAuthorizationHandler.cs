@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Web.Api.Core.Constants;
 
 namespace Web.Api.Infrastructure.Auth.Authz;

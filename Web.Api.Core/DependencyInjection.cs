@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Web.Api.Core.Interfaces.UseCases;
 using Web.Api.Core.UseCases;
 

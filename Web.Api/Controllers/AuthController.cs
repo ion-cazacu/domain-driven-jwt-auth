@@ -1,103 +1,176 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Dtos.UseCaseRequest;
 using Web.Api.Core.Interfaces.UseCases;
+using Web.Api.Extensions;
 using Web.Api.Infrastructure.Auth;
-using Web.Api.Presenters;
+using Web.Api.Models.Response;
+using ApiAuthSignInRequest = Web.Api.Models.Request.AuthSignInRequest;
+using ApiRefreshTokenRequest = Web.Api.Models.Request.RefreshTokenRequest;
 
 namespace Web.Api.Controllers;
 
-[Route("api/[controller]/")]
+/// <summary>
+/// Authentication endpoints supporting JWT issuance, refresh token rotation, and session revocation.
+/// </summary>
+[Route("api/auth")]
 [ApiController]
-public class AuthController : ControllerBase
+[AllowAnonymous]
+[EnableRateLimiting("auth")]
+public sealed class AuthController : ControllerBase
 {
-    private readonly IAuthSignInUseCase _authSignInUseCase;
-    private readonly AuthSignInPresenter _authSignInPresenter;
-    private readonly IAuthExchangeRefreshTokenUseCase _authExchangeRefreshTokenUseCase;
-    private readonly AuthExchangeRefreshTokenPresenter _authExchangeRefreshTokenPresenter;
-    private readonly AuthOptions _authSettings;
+    private readonly IAuthSignInUseCase _signInUseCase;
+    private readonly IAuthExchangeRefreshTokenUseCase _refreshTokenUseCase;
+    private readonly IAuthRevokeRefreshTokenUseCase _revokeTokenUseCase;
+    private readonly RefreshTokenTransportOptions _transportOptions;
 
+    /// <summary>Initializes a new instance of <see cref="AuthController"/>.</summary>
     public AuthController(
-        IAuthSignInUseCase authSignInUseCase,
-        AuthSignInPresenter authSignInPresenter,
-        IAuthExchangeRefreshTokenUseCase authExchangeRefreshTokenUseCase,
-        AuthExchangeRefreshTokenPresenter authExchangeRefreshTokenPresenter,
-        IOptions<AuthOptions> authSettings)
+        IAuthSignInUseCase signInUseCase,
+        IAuthExchangeRefreshTokenUseCase refreshTokenUseCase,
+        IAuthRevokeRefreshTokenUseCase revokeTokenUseCase,
+        IOptions<RefreshTokenTransportOptions> transportOptions)
     {
-        _authSignInUseCase = authSignInUseCase;
-        _authSignInPresenter = authSignInPresenter;
-        _authExchangeRefreshTokenUseCase = authExchangeRefreshTokenUseCase;
-        _authExchangeRefreshTokenPresenter = authExchangeRefreshTokenPresenter;
-        _authSettings = authSettings.Value;
+        _signInUseCase = signInUseCase;
+        _refreshTokenUseCase = refreshTokenUseCase;
+        _revokeTokenUseCase = revokeTokenUseCase;
+        _transportOptions = transportOptions.Value;
     }
 
+    /// <summary>
+    /// Authenticates a user with email and password and issues a JWT access token plus a refresh token.
+    /// </summary>
     [HttpPost("sign-in")]
-    public async Task<ActionResult> SignIn([FromBody] Models.Request.AuthSignInRequest request)
+    [ProducesResponseType<AuthTokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthTokenResponse>> SignIn(
+        [FromBody] ApiAuthSignInRequest request,
+        CancellationToken cancellationToken)
     {
-        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var result = await _signInUseCase.ExecuteAsync(
+            new AuthSignInRequest(request.Email, request.Password, remoteIp),
+            cancellationToken);
 
-        var handlerResponse = await _authSignInUseCase.Handle(
-            new AuthSignInRequest(request.Email, request.Password, ipAddress), 
-            _authSignInPresenter);
-
-        if (!handlerResponse)
+        if (result.IsFailure)
         {
-            return _authSignInPresenter.ContentResult;
+            return result.Error.ToProblemResult(HttpContext);
         }
 
-        var presenterResponse = _authSignInPresenter.AuthSignResponse;
-        
-        if (presenterResponse.Success)
-        {
-            SetTokenCookie(presenterResponse.RefreshToken);
-        }
-
-        return _authSignInPresenter.ContentResult;
+        return Ok(BuildTokenResponseAndSetCookie(result.Value));
     }
 
+    /// <summary>
+    /// Rotates a valid refresh token (from HttpOnly cookie or optional body when enabled) into a new token pair.
+    /// </summary>
     [HttpPost("refresh-token")]
-    public async Task<ActionResult> RefreshToken()
+    [ProducesResponseType<AuthTokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthTokenResponse>> RefreshToken(
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        ApiRefreshTokenRequest? request,
+        CancellationToken cancellationToken)
     {
-        if (!HttpContext.Request.Headers.TryGetValue("Authorization", out var authorizationHeader))
+        var rawToken = ResolveRefreshToken(request);
+        if (string.IsNullOrWhiteSpace(rawToken))
         {
-            return BadRequest("Authorization header not found");
+            return Error.Unauthorized("auth.refresh_token_missing", "Refresh token is required.")
+                .ToProblemResult(HttpContext);
         }
 
-        var accessToken = authorizationHeader.ToString().Split()[1];
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var result = await _refreshTokenUseCase.ExecuteAsync(
+            new AuthExchangeRefreshTokenRequest(rawToken, remoteIp),
+            cancellationToken);
 
-        if (!HttpContext.Request.Cookies.TryGetValue("refreshToken", out var refreshToken))
+        if (result.IsFailure)
         {
-            return BadRequest("Refresh token not found in cookies");
+            ClearRefreshTokenCookie();
+            return result.Error.ToProblemResult(HttpContext);
         }
 
-        var handlerResponse = await _authExchangeRefreshTokenUseCase.Handle(
-            new AuthExchangeRefreshTokenRequest(accessToken, refreshToken, _authSettings.Secretkey),
-            _authExchangeRefreshTokenPresenter);
-
-        if (!handlerResponse)
-        {
-            return _authExchangeRefreshTokenPresenter.ContentResult;
-        }
-
-        var presenterResponse = _authExchangeRefreshTokenPresenter.AuthExchangeRefreshTokenResponse;
-        
-        if (presenterResponse.Success)
-        {
-            SetTokenCookie(presenterResponse.RefreshToken);
-        }
-
-        return _authExchangeRefreshTokenPresenter.ContentResult;
+        return Ok(BuildTokenResponseAndSetCookie(result.Value));
     }
 
-    private void SetTokenCookie(string token)
+    /// <summary>
+    /// Revokes the active refresh token family (sign-out) and clears the refresh cookie.
+    /// </summary>
+    [HttpPost("revoke")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Revoke(
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        ApiRefreshTokenRequest? request,
+        CancellationToken cancellationToken)
     {
-        var cookieOptions = new CookieOptions
+        var rawToken = ResolveRefreshToken(request);
+        if (!string.IsNullOrWhiteSpace(rawToken))
         {
-            HttpOnly = true,
-            Secure = true,
-            Expires = DateTime.UtcNow.AddDays(5)
-        };
+            var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+            await _revokeTokenUseCase.ExecuteAsync(
+                new AuthRevokeRefreshTokenRequest(rawToken, remoteIp),
+                cancellationToken);
+        }
 
-        Response.Cookies.Append("refreshToken", token, cookieOptions);
+        ClearRefreshTokenCookie();
+        return NoContent();
+    }
+
+    private string? ResolveRefreshToken(ApiRefreshTokenRequest? request)
+    {
+        if (Request.Cookies.TryGetValue(_transportOptions.RefreshTokenCookieName, out var cookieToken) &&
+            !string.IsNullOrWhiteSpace(cookieToken))
+        {
+            return cookieToken;
+        }
+
+        if (_transportOptions.EnableRefreshTokenInBody &&
+            !string.IsNullOrWhiteSpace(request?.RefreshToken))
+        {
+            return request.RefreshToken;
+        }
+
+        return null;
+    }
+
+    private AuthTokenResponse BuildTokenResponseAndSetCookie(AuthDto tokens)
+    {
+        Response.Cookies.Append(
+            _transportOptions.RefreshTokenCookieName,
+            tokens.RefreshToken,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = _transportOptions.CookieSameSite,
+                Path = _transportOptions.RefreshTokenCookiePath,
+                Expires = tokens.RefreshTokenExpiresAtUtc
+            });
+
+        return new AuthTokenResponse(
+            tokens.AccessToken.Token,
+            tokens.AccessToken.ExpiresIn,
+            _transportOptions.EnableRefreshTokenInBody ? tokens.RefreshToken : null);
+    }
+
+    private void ClearRefreshTokenCookie()
+    {
+        Response.Cookies.Delete(
+            _transportOptions.RefreshTokenCookieName,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = _transportOptions.CookieSameSite,
+                Path = _transportOptions.RefreshTokenCookiePath
+            });
     }
 }

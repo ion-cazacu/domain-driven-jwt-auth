@@ -4,14 +4,23 @@ using Web.Api.Core.Constants;
 
 namespace Web.Api.Controllers;
 
-[Authorize(IdentityConstants.Permissions.Hr.View)]
-[Route("api/[controller]/")]
+/// <summary>
+/// Sample protected endpoint demonstrating permission-based authorization.
+/// </summary>
+[Authorize(Policy = IdentityConstants.Permissions.Employees.View)]
+[Route("api/protected")]
 [ApiController]
-public class ProtectedController : ControllerBase
+public sealed class ProtectedController : ControllerBase
 {
+    /// <summary>
+    /// Verifies that the caller holds <see cref="IdentityConstants.Permissions.Employees.View"/>.
+    /// </summary>
     [HttpGet]
-    public IActionResult Home()
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult Get()
     {
-        return new OkObjectResult(new { result = true });
+        return Ok(new { authorized = true });
     }
 }

@@ -1,6 +1,47 @@
-@Web.Api_HostAddress = http://localhost:5092
+@baseUrl = https://localhost:7230
+@email = admin@example.com
+@password = REPLACE_WITH_YOUR_BOOTSTRAP_PASSWORD
 
-GET {{Web.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### 1. Sign in (sets HttpOnly refreshToken cookie; returns accessToken)
+# @name signIn
+POST {{baseUrl}}/api/auth/sign-in
+Content-Type: application/json
 
-###
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 2. Get current employee profile
+GET {{baseUrl}}/api/employees/self
+Authorization: Bearer {{signIn.response.body.accessToken}}
+
+### 3. Check permission-protected endpoint
+GET {{baseUrl}}/api/protected
+Authorization: Bearer {{signIn.response.body.accessToken}}
+
+### 4. Create a new employee (requires Permissions.Employees.Create)
+# @name createEmployee
+POST {{baseUrl}}/api/employees
+Authorization: Bearer {{signIn.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "email": "jane.doe@example.com",
+  "password": "Strong!Password123",
+  "roles": ["Hr"]
+}
+
+### 5. Get employee by ID (self or Permissions.Employees.View)
+GET {{baseUrl}}/api/employees/{{createEmployee.response.body.id}}
+Authorization: Bearer {{signIn.response.body.accessToken}}
+
+### 6. Rotate refresh token (uses HttpOnly cookie; add body only when EnableRefreshTokenInBody is true)
+POST {{baseUrl}}/api/auth/refresh-token
+Content-Type: application/json
+
+### 7. Sign out / revoke refresh token family
+POST {{baseUrl}}/api/auth/revoke
+Content-Type: application/json

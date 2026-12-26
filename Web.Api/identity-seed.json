@@ -4,18 +4,23 @@
       {
         "Name": "Admin",
         "Permissions": [
-          "Permissions.Employee.View",
-          "Permissions.Employee.Create",
-          "Permissions.Employee.Edit",
-          "Permissions.Employee.Delete"
+          "Permissions.Employees.View",
+          "Permissions.Employees.Create",
+          "Permissions.Employees.Edit",
+          "Permissions.Employees.Delete"
         ]
       },
       {
         "Name": "Hr",
         "Permissions": [
-          "Permissions.Employee.View"
+          "Permissions.Employees.View"
         ]
       }
-    ]
+    ],
+    "BootstrapAdmin": {
+      "Enabled": false,
+      "FirstName": "System",
+      "LastName": "Administrator"
+    }
   }
 }

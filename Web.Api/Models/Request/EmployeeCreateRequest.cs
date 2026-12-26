@@ -1,22 +1,30 @@
 using System.ComponentModel.DataAnnotations;
+using Web.Api.Core.Domain.ValueObjects;
 
 namespace Web.Api.Models.Request;
 
-public class EmployeeCreateRequest
+/// <summary>
+/// Request payload for creating a new employee and linked identity user account.
+/// </summary>
+public sealed class EmployeeCreateRequest
 {
-    [Required(AllowEmptyStrings = false)]
-    public required string FirstName { get; set; }
-    
-    [Required(AllowEmptyStrings = false)]
-    public required string LastName { get; set; }
+    /// <summary>Employee first name.</summary>
+    [Required(AllowEmptyStrings = false), MaxLength(PersonName.FirstNameMaxLength)]
+    public required string FirstName { get; init; }
 
-    [Required]
-    [EmailAddress]
-    public required string Email { get; set; }
+    /// <summary>Employee last name.</summary>
+    [Required(AllowEmptyStrings = false), MaxLength(PersonName.LastNameMaxLength)]
+    public required string LastName { get; init; }
 
-    [Required]
-    public required string Password { get; set; }
+    /// <summary>Unique email address for the identity account.</summary>
+    [Required, EmailAddress]
+    public required string Email { get; init; }
 
+    /// <summary>Initial password meeting the configured Identity password policy.</summary>
     [Required]
-    public required IEnumerable<string> Roles { get; set; }
+    public required string Password { get; init; }
+
+    /// <summary>One or more existing role names to assign to the user.</summary>
+    [Required, MinLength(1)]
+    public required IReadOnlyCollection<string> Roles { get; init; }
 }

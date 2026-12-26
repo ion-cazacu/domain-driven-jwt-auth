@@ -1,86 +1,120 @@
-using Microsoft.OpenApi.Models;
+using System.Reflection;
 using System.Text.Json.Serialization;
-using Web.Api.Core.Dtos.Identity;
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
-using Web.Api.Presenters;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.OpenApi;
+using Web.Api.Serialization;
 
 namespace Web.Api;
 
+/// <summary>
+/// Dependency injection registration extensions for the presentation layer (<c>Web.Api</c>).
+/// </summary>
 public static class DependencyInjection
 {
+    /// <summary>CORS policy name configured from <c>Cors:AllowedOrigins</c>.</summary>
+    public const string CorsPolicyName = "AllowedOrigins";
+
+    /// <summary>
+    /// Registers controllers, JSON converters, CORS, rate limiting, ProblemDetails, and OpenAPI/Swagger.
+    /// </summary>
     public static IServiceCollection AddPresentation(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<IdentitySeedOptions>(configuration.GetSection("IdentitySeed"));
-
-        services.AddWebConfiguration();
-        services.AddOpenApiConfiguration();
-        services.AddPresenters();
-        return services;
-    }
-
-    private static IServiceCollection AddWebConfiguration(this IServiceCollection services)
-    {
-        services.AddCors(o => o.AddPolicy("AllowedOrigins", b =>
+        services.AddProblemDetails(options =>
         {
-            b.WithOrigins("http://localhost:5173");
-            b.AllowAnyHeader();
-            b.AllowAnyMethod();
-            b.AllowCredentials();
-            b.WithExposedHeaders("Token-Expired");
-        }));
+            options.CustomizeProblemDetails = context =>
+            {
+                context.ProblemDetails.Instance = context.HttpContext.Request.Path;
+            };
+        });
 
-        services
-            .AddControllers()
-            .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-
+        services.AddCorsConfiguration(configuration);
+        services.AddRateLimitingConfiguration();
+        services.AddControllersConfiguration();
+        services.AddOpenApiConfiguration();
         return services;
     }
 
-    private static IServiceCollection AddOpenApiConfiguration(this IServiceCollection services)
+    private static void AddCorsConfiguration(this IServiceCollection services, IConfiguration configuration)
+    {
+        var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
+        services.AddCors(options => options.AddPolicy(CorsPolicyName, policy =>
+        {
+            if (allowedOrigins.Length > 0)
+            {
+                policy.WithOrigins(allowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials()
+                    .WithExposedHeaders("Token-Expired");
+            }
+        }));
+    }
+
+    private static void AddRateLimitingConfiguration(this IServiceCollection services)
+    {
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("auth", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0
+                    }));
+        });
+    }
+
+    private static void AddControllersConfiguration(this IServiceCollection services)
+    {
+        services.AddControllers()
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                options.JsonSerializerOptions.Converters.Add(new EmployeeIdJsonConverter());
+                options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+            });
+    }
+
+    private static void AddOpenApiConfiguration(this IServiceCollection services)
     {
         services.AddEndpointsApiExplorer();
 
-        var reference = new OpenApiReference
+        services.AddSwaggerGen(options =>
         {
-            Type = ReferenceType.SecurityScheme,
-            Id = "Bearer"
-        };
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "Domain-Driven JWT Auth API",
+                Version = "v1",
+                Description = "JWT authentication, refresh token rotation, and permission/resource-scoped authorization over an Employee DDD aggregate."
+            });
 
-        var securityScheme = new OpenApiSecurityScheme
-        {
-            Type = SecuritySchemeType.ApiKey,
-            Description = "Please insert JWT with Bearer info field",
-            Name = "Authorization",
-            In = ParameterLocation.Header,
-            Reference = reference
-        };
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                In = ParameterLocation.Header,
+                Name = "Authorization",
+                Description = "Paste your JWT access token (Swagger prepends 'Bearer ' automatically)."
+            });
 
-        var securityRequirement = new OpenApiSecurityRequirement
-        {
-            { securityScheme, new[] { "Bearer" } }
-        };
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+            });
 
-        services.AddSwaggerGen(o =>
-        {
-            o.AddSecurityDefinition("Bearer", securityScheme);
-            o.AddSecurityRequirement(securityRequirement);
+            var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+            var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+            if (File.Exists(xmlPath))
+            {
+                options.IncludeXmlComments(xmlPath);
+            }
         });
-
-        return services;
-    }
-
-    private static IServiceCollection AddPresenters(this IServiceCollection services)
-    {
-        services.AddScoped<IOutputPort<AuthExchangeRefreshTokenResponse>, AuthExchangeRefreshTokenPresenter>();
-        services.AddScoped<IOutputPort<AuthSignInResponse>, AuthSignInPresenter>();
-        services.AddScoped<IOutputPort<EmployeeCreateResponse>, EmployeeCreatePresenter>();
-        services.AddScoped<IOutputPort<EmployeeGetResponse>, EmployeeGetPresenter>();
-
-        services.AddScoped<AuthExchangeRefreshTokenPresenter>();
-        services.AddScoped<AuthSignInPresenter>();
-        services.AddScoped<EmployeeCreatePresenter>();
-        services.AddScoped<EmployeeGetPresenter>();
-        return services;
     }
 }

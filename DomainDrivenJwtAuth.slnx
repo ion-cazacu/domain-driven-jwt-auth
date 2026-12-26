@@ -2,4 +2,7 @@
   <Project Path="Web.Api.Core/Web.Api.Core.csproj" />
   <Project Path="Web.Api.Infrastructure/Web.Api.Infrastructure.csproj" />
   <Project Path="Web.Api/Web.Api.csproj" />
+  <Project Path="tests/Web.Api.Core.Tests/Web.Api.Core.Tests.csproj" />
+  <Project Path="tests/Web.Api.Architecture.Tests/Web.Api.Architecture.Tests.csproj" />
+  <Project Path="tests/Web.Api.Integration.Tests/Web.Api.Integration.Tests.csproj" />
 </Solution>

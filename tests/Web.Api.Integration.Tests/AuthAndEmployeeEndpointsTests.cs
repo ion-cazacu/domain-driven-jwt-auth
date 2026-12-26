@@ -142,7 +142,7 @@ public sealed class AuthAndEmployeeEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task RefreshToken_BodyModeEnabled_AcceptsAndReturnsBodyToken()
     {
-        await using var bodyFactory = new ApiFactory(enableRefreshTokenInBody: true);
+        await using var bodyFactory = ApiFactory.WithBodyRefreshToken();
         await bodyFactory.InitializeAsync();
         using var client = bodyFactory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
 

@@ -30,10 +30,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
     }
 
-    public ApiFactory(bool enableRefreshTokenInBody)
+    private ApiFactory(bool enableRefreshTokenInBody)
     {
         _enableRefreshTokenInBody = enableRefreshTokenInBody;
     }
+
+    public static ApiFactory WithBodyRefreshToken() => new(enableRefreshTokenInBody: true);
 
     public async Task InitializeAsync()
     {

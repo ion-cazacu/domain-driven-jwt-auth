@@ -4,63 +4,73 @@ using Web.Api.Core.Interfaces.Gateway.Repositories;
 
 namespace Web.Api.Infrastructure.Data.Repositories;
 
-public abstract class EfRepository<T> : IRepository<T> where T : BaseEntity
+/// <summary>
+/// Base EF Core repository that stages changes on <see cref="AppDbContext"/> without committing implicitly.
+/// </summary>
+/// <typeparam name="T">Domain entity type.</typeparam>
+/// <typeparam name="TId">Entity identifier type.</typeparam>
+public abstract class EfRepository<T, TId> : IRepository<T, TId>
+    where T : BaseEntity<TId>
+    where TId : notnull
 {
-    protected readonly AppDbContext _appDbContext;
-    
-    protected EfRepository(AppDbContext appDbContext)
+    /// <summary>Underlying domain database context.</summary>
+    protected AppDbContext DbContext { get; }
+
+    /// <summary>Initializes a new repository instance.</summary>
+    protected EfRepository(AppDbContext dbContext)
     {
-        _appDbContext = appDbContext;
+        DbContext = dbContext;
     }
 
-    public virtual async Task<T?> GetById<TId>(TId id)
+    /// <inheritdoc />
+    public virtual async Task<T?> GetByIdAsync(TId id, CancellationToken cancellationToken = default)
     {
-        return await _appDbContext.Set<T>().FindAsync(id);
+        return await DbContext.Set<T>().FindAsync([id], cancellationToken);
     }
 
-    public async Task<List<T>> List()
+    /// <inheritdoc />
+    public virtual async Task<List<T>> ListAsync(CancellationToken cancellationToken = default)
     {
-        return await _appDbContext.Set<T>().ToListAsync();
+        return await DbContext.Set<T>().AsNoTracking().ToListAsync(cancellationToken);
     }
 
-    public async Task<T?> GetSingleBySpec(IQuerySpecification<T> specification)
+    /// <inheritdoc />
+    public virtual async Task<T?> GetSingleBySpecAsync(
+        IQuerySpecification<T> specification,
+        CancellationToken cancellationToken = default)
     {
-        var result = await ListBySpec(specification);
-        return result.FirstOrDefault();
+        return await ApplySpecification(specification).FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<List<T>> ListBySpec(IQuerySpecification<T> specification)
+    /// <inheritdoc />
+    public virtual async Task<List<T>> ListBySpecAsync(
+        IQuerySpecification<T> specification,
+        CancellationToken cancellationToken = default)
     {
-        var queryableResultWithIncludes = specification.Includes
-            .Aggregate(_appDbContext.Set<T>().AsQueryable(),
-                (current, include) => current.Include(include));
-
-        var secondaryResult = specification.IncludeStrings
-            .Aggregate(queryableResultWithIncludes,
-                (current, include) => current.Include(include));
-
-        return await secondaryResult
-            .Where(specification.Criteria)
-            .ToListAsync();
+        return await ApplySpecification(specification).ToListAsync(cancellationToken);
     }
 
-    public async Task<T> Add(T entity)
-    {
-        _appDbContext.Set<T>().Add(entity);
-        await _appDbContext.SaveChangesAsync();
-        return entity;
-    }
+    /// <inheritdoc />
+    public virtual void Add(T entity) => DbContext.Set<T>().Add(entity);
 
-    public async Task<T> Update(T entity)
-    {
-        _appDbContext.Entry(entity).State = EntityState.Modified;
-        await _appDbContext.SaveChangesAsync();
-        return entity;
-    }
+    /// <inheritdoc />
+    public virtual void Update(T entity) => DbContext.Set<T>().Update(entity);
 
-    public async Task Delete(T entity)
+    /// <inheritdoc />
+    public virtual void Delete(T entity) => DbContext.Set<T>().Remove(entity);
+
+    private IQueryable<T> ApplySpecification(IQuerySpecification<T> specification)
     {
-        _appDbContext.Set<T>().Remove(entity);
-        await _appDbContext.SaveChangesAsync();
+        IQueryable<T> query = DbContext.Set<T>();
+
+        if (specification.AsNoTracking)
+        {
+            query = query.AsNoTracking();
+        }
+
+        query = specification.Includes.Aggregate(query, (current, include) => current.Include(include));
+        query = specification.IncludeStrings.Aggregate(query, (current, include) => current.Include(include));
+
+        return query.Where(specification.Criteria);
     }
 }

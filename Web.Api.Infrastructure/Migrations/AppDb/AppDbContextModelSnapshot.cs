@@ -17,7 +17,7 @@ namespace Web.Api.Infrastructure.Migrations.AppDb
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -25,21 +25,12 @@ namespace Web.Api.Infrastructure.Migrations.AppDb
             modelBuilder.Entity("Web.Api.Core.Domain.Entities.Employee", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("Created")
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("Modified")
+                    b.Property<DateTimeOffset>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("UserId")
@@ -50,127 +41,38 @@ namespace Web.Api.Infrastructure.Migrations.AppDb
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("Employee", (string)null);
-                });
-
-            modelBuilder.Entity("Web.Api.Core.Domain.Identity.AppUser", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("AccessFailedCount")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("ConcurrencyStamp")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Email")
-                        .HasColumnType("text");
-
-                    b.Property<bool>("EmailConfirmed")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("LockoutEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset?>("LockoutEnd")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("NormalizedEmail")
-                        .HasColumnType("text");
-
-                    b.Property<string>("NormalizedUserName")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PasswordHash")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PhoneNumber")
-                        .HasColumnType("text");
-
-                    b.Property<bool>("PhoneNumberConfirmed")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("SecurityStamp")
-                        .HasColumnType("text");
-
-                    b.Property<bool>("TwoFactorEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("UserName")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("AppUser");
+                    b.ToTable("Employees", (string)null);
                 });
 
             modelBuilder.Entity("Web.Api.Core.Domain.Entities.Employee", b =>
                 {
-                    b.HasOne("Web.Api.Core.Domain.Identity.AppUser", "User")
-                        .WithOne("Employee")
-                        .HasForeignKey("Web.Api.Core.Domain.Entities.Employee", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Web.Api.Core.Domain.Identity.AppUser", b =>
-                {
-                    b.OwnsMany("Web.Api.Core.Domain.Identity.RefreshToken", "RefreshTokens", b1 =>
+                    b.OwnsOne("Web.Api.Core.Domain.ValueObjects.PersonName", "Name", b1 =>
                         {
-                            b1.Property<Guid>("Id")
-                                .ValueGeneratedOnAdd()
+                            b1.Property<Guid>("EmployeeId")
                                 .HasColumnType("uuid");
 
-                            b1.Property<Guid>("AppUserId")
-                                .HasColumnType("uuid");
+                            b1.Property<string>("FirstName")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("FirstName");
 
-                            b1.Property<DateTime>("Created")
-                                .HasColumnType("timestamp with time zone");
+                            b1.Property<string>("LastName")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("LastName");
 
-                            b1.Property<DateTime>("Expires")
-                                .HasColumnType("timestamp with time zone");
+                            b1.HasKey("EmployeeId");
 
-                            b1.Property<DateTime>("Modified")
-                                .HasColumnType("timestamp with time zone");
-
-                            b1.Property<string>("ReasonRevoked")
-                                .HasColumnType("text");
-
-                            b1.Property<string>("RemoteIpAddress")
-                                .HasColumnType("text");
-
-                            b1.Property<string>("ReplacedByToken")
-                                .HasColumnType("text");
-
-                            b1.Property<DateTime?>("Revoked")
-                                .HasColumnType("timestamp with time zone");
-
-                            b1.Property<string>("RevokedByIpAddress")
-                                .HasColumnType("text");
-
-                            b1.Property<string>("Token")
-                                .HasColumnType("text");
-
-                            b1.HasKey("Id");
-
-                            b1.HasIndex("AppUserId");
-
-                            b1.ToTable("RefreshToken");
+                            b1.ToTable("Employees");
 
                             b1.WithOwner()
-                                .HasForeignKey("AppUserId");
+                                .HasForeignKey("EmployeeId");
                         });
 
-                    b.Navigation("RefreshTokens");
-                });
-
-            modelBuilder.Entity("Web.Api.Core.Domain.Identity.AppUser", b =>
-                {
-                    b.Navigation("Employee");
+                    b.Navigation("Name")
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

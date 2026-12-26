@@ -3,10 +3,14 @@ using Web.Api.Infrastructure.Shared;
 
 namespace Web.Api.Infrastructure.Identity;
 
-public class AppIdentityDbContextFactory : DesignTimeDbContextFactoryBase<AppIdentityDbContext>
+/// <summary>
+/// Design-time factory enabling EF Core CLI migrations for <see cref="AppIdentityDbContext"/>.
+/// </summary>
+public sealed class AppIdentityDbContextFactory : DesignTimeDbContextFactoryBase<AppIdentityDbContext>
 {
-	protected override AppIdentityDbContext CreateNewInstance(DbContextOptions<AppIdentityDbContext> options)
-	{
-		return new AppIdentityDbContext(options);
-	}
+    /// <inheritdoc />
+    protected override AppIdentityDbContext CreateNewInstance(DbContextOptions<AppIdentityDbContext> options)
+    {
+        return new AppIdentityDbContext(options);
+    }
 }

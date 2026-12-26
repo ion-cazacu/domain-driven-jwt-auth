@@ -1,56 +1,78 @@
 using Microsoft.EntityFrameworkCore;
 using Web.Api.Core.Domain.Entities;
-using Web.Api.Infrastructure.Identity;
+using Web.Api.Core.Domain.ValueObjects;
+using Web.Api.Infrastructure.Data.Configurations;
 
 namespace Web.Api.Infrastructure.Data;
 
-public class AppDbContext : DbContext
+/// <summary>
+/// EF Core database context dedicated exclusively to domain aggregates (decoupled from Identity).
+/// </summary>
+public sealed class AppDbContext : DbContext
 {
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Employees aggregate set.</summary>
     public DbSet<Employee> Employees => Set<Employee>();
 
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    /// <summary>Initializes a new instance of <see cref="AppDbContext"/>.</summary>
+    public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? timeProvider = null)
+        : base(options)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {   
-        modelBuilder.Entity<Employee>(entity =>
-        {
-            entity.ToTable("Employee");
-            entity.HasKey(e => e.Id);
-
-            entity.HasOne<AppUser>()
-                .WithOne()
-                .HasForeignKey<Employee>(x => x.UserId);
-        });
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfiguration(new EmployeeConfiguration());
     }
 
-    public override int SaveChanges()
+    /// <inheritdoc />
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        AddAuditInfo();
-        return base.SaveChanges();
+        ApplyAuditTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public async Task<int> SaveChangesAsync()
+    /// <inheritdoc />
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
     {
-        AddAuditInfo();
-        return await base.SaveChangesAsync();
+        ApplyAuditTimestamps();
+        var affected = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        ClearDomainEvents();
+        return affected;
     }
 
-    private void AddAuditInfo()
+    private void ApplyAuditTimestamps()
     {
-        var entries = ChangeTracker
-            .Entries()
-            .Where(x => x.Entity is BaseEntity && (x.State == EntityState.Added || x.State == EntityState.Modified));
+        var now = _timeProvider.GetUtcNow();
 
-        foreach (var entry in entries)
+        foreach (var entry in ChangeTracker.Entries<BaseEntity<EmployeeId>>())
         {
             if (entry.State == EntityState.Added)
             {
-                ((BaseEntity)entry.Entity).Created = DateTime.UtcNow;
+                entry.Entity.CreatedAtUtc = now;
+                entry.Entity.ModifiedAtUtc = now;
             }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.ModifiedAtUtc = now;
+            }
+        }
+    }
 
-            ((BaseEntity)entry.Entity).Modified = DateTime.UtcNow;
+    private void ClearDomainEvents()
+    {
+        foreach (var entry in ChangeTracker.Entries<AggregateRoot<EmployeeId>>())
+        {
+            if (entry.Entity.DomainEvents.Count > 0)
+            {
+                entry.Entity.ClearDomainEvents();
+            }
         }
     }
 }

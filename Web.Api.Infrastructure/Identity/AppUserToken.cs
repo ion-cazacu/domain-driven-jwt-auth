@@ -2,4 +2,5 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Web.Api.Infrastructure.Identity;
 
-public class AppUserToken : IdentityUserToken<Guid>;
+/// <summary>Application identity user token keyed by <see cref="Guid"/>.</summary>
+public sealed class AppUserToken : IdentityUserToken<Guid>;

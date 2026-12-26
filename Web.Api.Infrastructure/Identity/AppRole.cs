@@ -2,9 +2,17 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Web.Api.Infrastructure.Identity;
 
-public class AppRole : IdentityRole<Guid>
+/// <summary>Application identity role keyed by <see cref="Guid"/>.</summary>
+public sealed class AppRole : IdentityRole<Guid>
 {
-    protected AppRole() : base() { }
+    /// <summary>Initializes a new empty <see cref="AppRole"/> instance.</summary>
+    public AppRole()
+    {
+    }
 
-    public AppRole(string roleName) : base(roleName) { }
+    /// <summary>Initializes a new <see cref="AppRole"/> with the specified name.</summary>
+    public AppRole(string roleName)
+        : base(roleName)
+    {
+    }
 }

@@ -6,40 +6,49 @@ using Web.Api.Infrastructure.Interfaces;
 
 namespace Web.Api.Infrastructure.Auth;
 
+/// <summary>
+/// Serializes and validates HS256 JWT tokens using <see cref="JwtSecurityTokenHandler"/>.
+/// </summary>
 public sealed class JwtTokenHandler : IJwtTokenHandler
 {
-    private readonly JwtSecurityTokenHandler _jwtSecurityTokenHandler;
+    private readonly JwtSecurityTokenHandler _handler = new() { MapInboundClaims = false };
     private readonly ILogger<JwtTokenHandler> _logger;
 
+    /// <summary>Initializes a new instance of <see cref="JwtTokenHandler"/>.</summary>
     public JwtTokenHandler(ILogger<JwtTokenHandler> logger)
     {
-        _jwtSecurityTokenHandler ??= new JwtSecurityTokenHandler();
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public string WriteToken(JwtSecurityToken jwt)
     {
-        return _jwtSecurityTokenHandler.WriteToken(jwt);
+        ArgumentNullException.ThrowIfNull(jwt);
+        return _handler.WriteToken(jwt);
     }
 
-    public ClaimsPrincipal? ValidateToken(string token, TokenValidationParameters tokenValidationParameters)
+    /// <inheritdoc />
+    public ClaimsPrincipal? ValidateToken(string token, TokenValidationParameters validationParameters)
     {
         try
         {
-            var principal = _jwtSecurityTokenHandler.ValidateToken(token, tokenValidationParameters, out var securityToken);
+            var principal = _handler.ValidateToken(token, validationParameters, out var securityToken);
 
             if (securityToken is not JwtSecurityToken jwtSecurityToken ||
-                !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256,
-                    StringComparison.InvariantCultureIgnoreCase))
+                !string.Equals(
+                    jwtSecurityToken.Header.Alg,
+                    SecurityAlgorithms.HmacSha256,
+                    StringComparison.Ordinal))
             {
-                throw new SecurityTokenException("Invalid token");
+                _logger.LogWarning("Rejected JWT with unexpected signing algorithm.");
+                return null;
             }
 
             return principal;
         }
-        catch (Exception ex)
+        catch (SecurityTokenException ex)
         {
-            _logger.LogError($"Token validation failed: {ex.Message}");
+            _logger.LogWarning(ex, "JWT validation failed.");
             return null;
         }
     }

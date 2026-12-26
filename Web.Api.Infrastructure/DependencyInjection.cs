@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
 using Web.Api.Core.Interfaces.Gateway.Repositories;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Infrastructure.Auth;
@@ -15,97 +15,116 @@ using Web.Api.Infrastructure.Auth.Authz;
 using Web.Api.Infrastructure.Data;
 using Web.Api.Infrastructure.Data.Repositories;
 using Web.Api.Infrastructure.Identity;
+using Web.Api.Infrastructure.Identity.Options;
 using Web.Api.Infrastructure.Interfaces;
-using Web.Api.Infrastructure.Mapping;
 
 namespace Web.Api.Infrastructure;
 
+/// <summary>
+/// Dependency injection registration extensions for <c>Web.Api.Infrastructure</c>.
+/// </summary>
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>
+    /// Registers persistence, ASP.NET Core Identity, JWT authentication, and authorization services.
+    /// </summary>
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
-        services.AddAutoMapper(o => o.AddProfile<MappingProfile>());
+        services.AddSingleton(TimeProvider.System);
 
         services.AddPersistenceConfiguration(configuration);
-        services.AddIdentityConfiguration();
-        services.AddAuthConfiguration(configuration);
+        services.AddIdentityConfiguration(configuration);
+        services.AddAuthConfiguration(configuration, environment);
         return services;
     }
 
-    private static IServiceCollection AddPersistenceConfiguration(this IServiceCollection services, IConfiguration configuration)
+    private static void AddPersistenceConfiguration(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
-        services.AddDbContext<AppIdentityDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection must be configured via appsettings, user secrets, or environment variables.");
+        }
+
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<AppIdentityDbContext>(options => options.UseNpgsql(connectionString));
 
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
-        return services;
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
     }
 
-    private static IServiceCollection AddIdentityConfiguration(this IServiceCollection services)
+    private static void AddIdentityConfiguration(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddIdentity<AppUser, AppRole>(o =>
-        {
-            // User settings
-            o.User.RequireUniqueEmail = true;
+        services.AddOptions<IdentitySeedOptions>()
+            .Bind(configuration.GetSection(IdentitySeedOptions.SectionName));
 
-            // SignIn settings
-            // o.SignIn.RequireConfirmedEmail = true;
+        services.AddIdentityCore<AppUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
 
-            // Password settings
-            o.Password.RequireDigit = false;
-            o.Password.RequireLowercase = false;
-            o.Password.RequireUppercase = false;
-            o.Password.RequireNonAlphanumeric = false;
-            o.Password.RequiredLength = 6;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireNonAlphanumeric = true;
+                options.Password.RequiredLength = 12;
 
-            // Lockout settings
-            // o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
-        })
-        .AddEntityFrameworkStores<AppIdentityDbContext>()
-        .AddDefaultTokenProviders();
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<AppRole>()
+            .AddEntityFrameworkStores<AppIdentityDbContext>()
+            .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityManager, IdentityManager>();
-        return services;
     }
 
-    private static IServiceCollection AddAuthConfiguration(this IServiceCollection services, IConfiguration configuration)
+    private static void AddAuthConfiguration(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
-        var authSettingsSection = configuration.GetSection(nameof(AuthOptions));
-        var jwtSettingsSection = configuration.GetSection(nameof(JwtIssuerOptions));
+        services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
 
-        services.Configure<AuthOptions>(authSettingsSection);
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
-        var authOptions = authSettingsSection.Get<AuthOptions>();
-        var jwtOptions = jwtSettingsSection.Get<JwtIssuerOptions>();
+        services.AddOptions<RefreshTokenTransportOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName));
 
-        services.Configure<JwtIssuerOptions>(o =>
-        {
-            o.Issuer = jwtOptions.Issuer;
-            o.Audience = jwtOptions.Audience;
-            o.SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.ASCII.GetBytes(authOptions.Secretkey)), 
-                SecurityAlgorithms.HmacSha256);
-        });
+        services.AddOptions<JwtIssuerOptions>()
+            .Bind(configuration.GetSection(JwtIssuerOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
-        var tokenValidationParameters = JwtTokenValidator.GetTokenValidationParameters(authOptions, jwtOptions);
-
-        services
-            .AddAuthentication(o =>
+        services.AddOptions<JwtIssuerOptions>()
+            .Configure<IOptions<AuthOptions>>((jwtOptions, authOptionsAccessor) =>
             {
-                o.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-                o.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-            })
-            .AddJwtBearer(o =>
+                var signingKey = JwtKeyProvider.CreateSigningKey(authOptionsAccessor.Value.SecretKey);
+                jwtOptions.SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
+            });
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<AuthOptions>, IOptions<JwtIssuerOptions>>((bearerOptions, authAccessor, jwtAccessor) =>
             {
-                o.ClaimsIssuer = jwtOptions.Issuer;
-                o.TokenValidationParameters = tokenValidationParameters;
-                o.SaveToken = true;
-                o.RequireHttpsMetadata = false;
-                o.Events = new JwtBearerEvents
+                var authOptions = authAccessor.Value;
+                var jwtOptions = jwtAccessor.Value;
+
+                bearerOptions.MapInboundClaims = false;
+                bearerOptions.SaveToken = false;
+                bearerOptions.RequireHttpsMetadata = !environment.IsDevelopment() && authOptions.RequireHttpsMetadata;
+                bearerOptions.TokenValidationParameters = JwtKeyProvider.CreateValidationParameters(authOptions, jwtOptions);
+                bearerOptions.Events = new JwtBearerEvents
                 {
                     OnAuthenticationFailed = context =>
                     {
-                        if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
+                        if (context.Exception is SecurityTokenExpiredException)
                         {
                             context.Response.Headers.Append("Token-Expired", "true");
                         }
@@ -115,12 +134,20 @@ public static class DependencyInjection
                 };
             });
 
+        services.AddAuthentication(options =>
+            {
+                options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+            })
+            .AddJwtBearer();
+
+        services.AddAuthorization();
+
         services.AddScoped<IJwtFactory, JwtFactory>();
-        services.AddScoped<IJwtTokenHandler, JwtTokenHandler>();
-        services.AddScoped<IJwtTokenValidator, JwtTokenValidator>();
-        services.AddScoped<ITokenFactory, TokenFactory>();
+        services.AddSingleton<IJwtTokenHandler, JwtTokenHandler>();
+        services.AddSingleton<ITokenFactory, TokenFactory>();
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, EmployeeAccessAuthorizationHandler>();
         services.AddSingleton<IAuthorizationPolicyProvider, PermissionAuthorizationPolicyProvider>();
-        return services;
     }
 }

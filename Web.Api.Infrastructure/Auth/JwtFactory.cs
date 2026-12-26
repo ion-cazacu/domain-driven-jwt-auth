@@ -1,75 +1,107 @@
-﻿using Microsoft.Extensions.Options;
+﻿using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Security.Principal;
+using Microsoft.Extensions.Options;
+using Web.Api.Core.Constants;
 using Web.Api.Core.Dtos.Identity;
-using Web.Api.Core.Interfaces.Services;
 using Web.Api.Infrastructure.Interfaces;
 
 namespace Web.Api.Infrastructure.Auth;
 
+/// <summary>
+/// Issues HS256-signed JWT access tokens with deterministic <see cref="TimeProvider"/> timestamps.
+/// </summary>
 public sealed class JwtFactory : IJwtFactory
 {
     private readonly IJwtTokenHandler _jwtTokenHandler;
     private readonly JwtIssuerOptions _jwtOptions;
+    private readonly TimeProvider _timeProvider;
 
-    public JwtFactory(IJwtTokenHandler jwtTokenHandler, IOptions<JwtIssuerOptions> jwtOptions)
+    /// <summary>Initializes a new instance of <see cref="JwtFactory"/>.</summary>
+    public JwtFactory(
+        IJwtTokenHandler jwtTokenHandler,
+        IOptions<JwtIssuerOptions> jwtOptions,
+        TimeProvider timeProvider)
     {
         _jwtTokenHandler = jwtTokenHandler;
         _jwtOptions = jwtOptions.Value;
+        _timeProvider = timeProvider;
         ThrowIfInvalidOptions(_jwtOptions);
     }
 
-    public async Task<AccessToken> GenerateEncodedToken(UserDto user)
+    /// <inheritdoc />
+    public AccessToken GenerateEncodedToken(
+        Guid userId,
+        string email,
+        IReadOnlyCollection<Claim> userClaims,
+        IReadOnlyCollection<string> roles,
+        IReadOnlyCollection<string> permissions)
     {
-        var claimsIdentity = GenerateClaimsIdentity(user);
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
 
-        var claims = claimsIdentity.Claims.Concat([
-            new(JwtRegisteredClaimNames.Sub, user.Email),
-            new(JwtRegisteredClaimNames.Jti, await _jwtOptions.JtiGenerator()),
-            new(JwtRegisteredClaimNames.Iat, ToUnixEpochDate(_jwtOptions.IssuedAt).ToString(), ClaimValueTypes.Integer64)
-        ]);
+        var now = _timeProvider.GetUtcNow();
+        var expires = now.Add(_jwtOptions.ValidFor);
+
+        var claims = new List<Claim>(userClaims.Count + roles.Count + permissions.Count + 4)
+        {
+            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new(IdentityConstants.Claims.UserId, userId.ToString())
+        };
+
+        // Copy user claims without mutating caller collection, avoiding duplicates of reserved claims
+        foreach (var claim in userClaims)
+        {
+            if (claim.Type is JwtRegisteredClaimNames.Sub
+                or JwtRegisteredClaimNames.Email
+                or JwtRegisteredClaimNames.Jti
+                or JwtRegisteredClaimNames.Iat
+                or IdentityConstants.Claims.UserId
+                or IdentityConstants.Claims.Role
+                or IdentityConstants.PermissionClaimType)
+            {
+                continue;
+            }
+
+            claims.Add(new Claim(claim.Type, claim.Value));
+        }
+
+        foreach (var role in roles.Distinct(StringComparer.Ordinal))
+        {
+            claims.Add(new Claim(IdentityConstants.Claims.Role, role));
+        }
+
+        foreach (var permission in permissions.Distinct(StringComparer.Ordinal))
+        {
+            claims.Add(new Claim(IdentityConstants.PermissionClaimType, permission));
+        }
 
         var jwt = new JwtSecurityToken(
-            _jwtOptions.Issuer,
-            _jwtOptions.Audience,
-            claims,
-            _jwtOptions.NotBefore,
-            _jwtOptions.Expiration,
-            _jwtOptions.SigningCredentials
-        );
+            issuer: _jwtOptions.Issuer,
+            audience: _jwtOptions.Audience,
+            claims: claims,
+            notBefore: now.UtcDateTime,
+            expires: expires.UtcDateTime,
+            signingCredentials: _jwtOptions.SigningCredentials);
 
-        return new AccessToken(_jwtTokenHandler.WriteToken(jwt), (int)_jwtOptions.ValidFor.TotalSeconds);
+        return new AccessToken(
+            _jwtTokenHandler.WriteToken(jwt),
+            (int)_jwtOptions.ValidFor.TotalSeconds);
     }
 
     private static void ThrowIfInvalidOptions(JwtIssuerOptions jwtOptions)
     {
         ArgumentNullException.ThrowIfNull(jwtOptions);
+        ArgumentException.ThrowIfNullOrWhiteSpace(jwtOptions.Issuer);
+        ArgumentException.ThrowIfNullOrWhiteSpace(jwtOptions.Audience);
 
         if (jwtOptions.ValidFor <= TimeSpan.Zero)
         {
-            throw new ArgumentOutOfRangeException(nameof(JwtIssuerOptions.ValidFor), "Must be a positive TimeSpan.");
+            throw new ArgumentOutOfRangeException(nameof(jwtOptions), "Token lifetime must be positive.");
         }
 
         ArgumentNullException.ThrowIfNull(jwtOptions.SigningCredentials);
-        ArgumentNullException.ThrowIfNull(jwtOptions.JtiGenerator);
-    }
-
-    private static ClaimsIdentity GenerateClaimsIdentity(UserDto user)
-    {
-        var claims = user.UserClaims;
-
-        foreach (var roleClaim in user.RoleClaims)
-        {
-            claims.Add(new(roleClaim.Type, roleClaim.Value));
-        }
-
-        return new ClaimsIdentity(new GenericIdentity(user.Email, "Token"), claims);
-    }
-
-    private static long ToUnixEpochDate(DateTime dateTime)
-    {
-        return (long)Math
-            .Round((dateTime.ToUniversalTime() - new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds);
     }
 }

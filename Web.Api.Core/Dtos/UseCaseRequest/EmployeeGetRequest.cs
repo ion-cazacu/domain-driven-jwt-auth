@@ -1,14 +1,9 @@
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
+using Web.Api.Core.Domain.ValueObjects;
 
 namespace Web.Api.Core.Dtos.UseCaseRequest;
 
-public class EmployeeGetRequest : IUseCaseRequest<EmployeeGetResponse>
-{
-    public string? EmployeeId { get; }
-    
-    public EmployeeGetRequest(string? employeeId)
-    {
-        EmployeeId = employeeId;
-    }
-}
+/// <summary>
+/// Query for retrieving a single employee read model by identifier.
+/// </summary>
+/// <param name="EmployeeId">Strongly-typed employee identifier.</param>
+public sealed record EmployeeGetRequest(EmployeeId EmployeeId);

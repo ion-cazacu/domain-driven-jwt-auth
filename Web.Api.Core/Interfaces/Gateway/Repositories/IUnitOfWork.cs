@@ -1,10 +1,10 @@
 ﻿namespace Web.Api.Core.Interfaces.Gateway.Repositories;
 
-public interface IUnitOfWork : IDisposable
+/// <summary>
+/// Coordinates atomic persistence of staged domain repository changes.
+/// </summary>
+public interface IUnitOfWork
 {
-    IEmployeeRepository EmployeeRepository { get; }
-    Task StartTransactionAsync();
-    Task CommitTransactionAsync();
-    Task RollbackTransactionAsync();
-    Task<int> SaveAsync();
+    /// <summary>Persists all pending changes to the underlying data store.</summary>
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

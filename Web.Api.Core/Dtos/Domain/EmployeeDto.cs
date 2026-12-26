@@ -1,19 +1,18 @@
-﻿namespace Web.Api.Core.Dtos.Domain;
+﻿using Web.Api.Core.Domain.ValueObjects;
 
-public class EmployeeDto
-{
-    public Guid EmployeeId { get; set; }
-    public string FirstName { get; set; }
-    public string LastName { get; set; }
-    public string Email { get; set; }
-    public string UserName { get; set; }
+namespace Web.Api.Core.Dtos.Domain;
 
-    public EmployeeDto(Guid employeeId, string firstName, string lastName, string email, string userName)
-    {
-        EmployeeId = employeeId;
-        FirstName = firstName;
-        LastName = lastName;
-        Email = email;
-        UserName = userName;
-    }
-};
+/// <summary>
+/// Read model representing an employee combined with their identity contact details.
+/// </summary>
+/// <param name="EmployeeId">Strongly-typed employee identifier.</param>
+/// <param name="FirstName">Employee first name.</param>
+/// <param name="LastName">Employee last name.</param>
+/// <param name="Email">Employee email address.</param>
+/// <param name="UserName">Employee identity username.</param>
+public sealed record EmployeeDto(
+    EmployeeId EmployeeId,
+    string FirstName,
+    string LastName,
+    string Email,
+    string UserName);

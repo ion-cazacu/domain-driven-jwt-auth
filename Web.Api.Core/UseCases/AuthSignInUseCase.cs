@@ -1,32 +1,38 @@
+using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Dtos.UseCaseRequest;
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Core.Interfaces.UseCases;
 
 namespace Web.Api.Core.UseCases;
 
+/// <summary>
+/// Authenticates a user by email and password and issues an access/refresh token pair.
+/// </summary>
 public sealed class AuthSignInUseCase : IAuthSignInUseCase
 {
     private readonly IIdentityManager _identityManager;
 
+    /// <summary>Initializes a new instance of <see cref="AuthSignInUseCase"/>.</summary>
     public AuthSignInUseCase(IIdentityManager identityManager)
     {
         _identityManager = identityManager;
     }
 
-    public async Task<bool> Handle(AuthSignInRequest message, IOutputPort<AuthSignInResponse> outputPort)
+    /// <inheritdoc />
+    public async Task<Result<AuthDto>> ExecuteAsync(
+        AuthSignInRequest request,
+        CancellationToken cancellationToken = default)
     {
-        var signInResult = await _identityManager.SignInAsync(message.Email, message.Password);
-        if (signInResult.IsFailure)
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
-            outputPort.Handle(new AuthSignInResponse(new[] { signInResult.Error }));
-            return false;
+            return Error.Validation("auth.credentials_required", "Email and password are required.");
         }
 
-        // get employeeId
-
-        outputPort.Handle(new AuthSignInResponse(signInResult.Value.AccessToken, signInResult.Value.RefreshToken, true));
-        return true;
+        return await _identityManager.SignInAsync(
+            request.Email.Trim(),
+            request.Password,
+            request.RemoteIpAddress,
+            cancellationToken);
     }
 }

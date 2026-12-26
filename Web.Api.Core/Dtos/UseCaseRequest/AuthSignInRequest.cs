@@ -1,18 +1,9 @@
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
-
 namespace Web.Api.Core.Dtos.UseCaseRequest;
 
-public class AuthSignInRequest : IUseCaseRequest<AuthSignInResponse>
-{
-    public string Email { get; }
-    public string Password { get; }
-    public string RemoteIpAddress { get; }
-
-    public AuthSignInRequest(string email, string password, string remoteIpAddress)
-    {
-        Email = email;
-        Password = password;
-        RemoteIpAddress = remoteIpAddress;
-    }
-}
+/// <summary>
+/// Input command for authenticating a user with email and password credentials.
+/// </summary>
+/// <param name="Email">User email address.</param>
+/// <param name="Password">Plaintext password.</param>
+/// <param name="RemoteIpAddress">Caller IP address recorded on the issued refresh token.</param>
+public sealed record AuthSignInRequest(string Email, string Password, string? RemoteIpAddress);

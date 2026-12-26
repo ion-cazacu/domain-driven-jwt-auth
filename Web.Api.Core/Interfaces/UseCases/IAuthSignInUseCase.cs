@@ -1,6 +1,12 @@
+using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Dtos.UseCaseRequest;
-using Web.Api.Core.Dtos.UseCaseResponse;
 
 namespace Web.Api.Core.Interfaces.UseCases;
 
-public interface IAuthSignInUseCase : IUseCaseRequestHandler<AuthSignInRequest, AuthSignInResponse>;
+/// <summary>Handles user credential sign-in and token issuance.</summary>
+public interface IAuthSignInUseCase
+{
+    /// <summary>Authenticates credentials and returns an access/refresh token pair.</summary>
+    Task<Result<AuthDto>> ExecuteAsync(AuthSignInRequest request, CancellationToken cancellationToken = default);
+}

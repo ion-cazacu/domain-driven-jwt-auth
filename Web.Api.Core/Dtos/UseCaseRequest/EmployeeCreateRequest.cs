@@ -1,22 +1,16 @@
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
-
 namespace Web.Api.Core.Dtos.UseCaseRequest;
 
-public class EmployeeCreateRequest : IUseCaseRequest<EmployeeCreateResponse>
-{
-    public string FirstName { get; }
-    public string LastName { get; }
-    public string Email { get; }
-    public string Password { get; }
-    public IEnumerable<string> Roles { get; } = [];
-    
-    public EmployeeCreateRequest(string firstName, string lastName, string email, string password, IEnumerable<string> roles)
-    {
-        FirstName = firstName;
-        LastName = lastName;
-        Email = email;
-        Password = password;
-        Roles = roles;
-    }
-}
+/// <summary>
+/// Input command for creating a new employee aggregate and its linked identity account.
+/// </summary>
+/// <param name="FirstName">Employee first name.</param>
+/// <param name="LastName">Employee last name.</param>
+/// <param name="Email">Unique email address used for the identity account.</param>
+/// <param name="Password">Initial password validated against the configured identity policy.</param>
+/// <param name="Roles">Role names to assign to the created user.</param>
+public sealed record EmployeeCreateRequest(
+    string FirstName,
+    string LastName,
+    string Email,
+    string Password,
+    IReadOnlyCollection<string> Roles);

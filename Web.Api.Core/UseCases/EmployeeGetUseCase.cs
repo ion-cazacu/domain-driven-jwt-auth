@@ -1,71 +1,68 @@
+using Microsoft.Extensions.Logging;
 using Web.Api.Core.Dtos;
 using Web.Api.Core.Dtos.Domain;
 using Web.Api.Core.Dtos.UseCaseRequest;
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
 using Web.Api.Core.Interfaces.Gateway.Repositories;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Core.Interfaces.UseCases;
 
 namespace Web.Api.Core.UseCases;
 
+/// <summary>
+/// Loads an employee aggregate joined with its identity user contact details.
+/// </summary>
 public sealed class EmployeeGetUseCase : IEmployeeGetUseCase
 {
     private readonly IIdentityManager _identityManager;
     private readonly IEmployeeRepository _employeeRepository;
+    private readonly ILogger<EmployeeGetUseCase> _logger;
 
-    public EmployeeGetUseCase(IIdentityManager identityManager, IEmployeeRepository employeeRepository)
+    /// <summary>Initializes a new instance of <see cref="EmployeeGetUseCase"/>.</summary>
+    public EmployeeGetUseCase(
+        IIdentityManager identityManager,
+        IEmployeeRepository employeeRepository,
+        ILogger<EmployeeGetUseCase> logger)
     {
         _identityManager = identityManager;
         _employeeRepository = employeeRepository;
+        _logger = logger;
     }
 
-    public async Task<bool> Handle(EmployeeGetRequest message, IOutputPort<EmployeeGetResponse> outputPort)
+    /// <inheritdoc />
+    public async Task<Result<EmployeeDto>> ExecuteAsync(
+        EmployeeGetRequest request,
+        CancellationToken cancellationToken = default)
     {
-        if (!Guid.TryParse(message.EmployeeId, out Guid employeeId))
+        if (request.EmployeeId.IsEmpty)
         {
-            // generic error message
-            // log the exception details internally
-            outputPort.Handle(new EmployeeGetResponse(new[] { new Error("get_employee_failed", "") }));
-            return false;
+            return Error.Validation("employee.invalid_id", "A valid non-empty employee identifier is required.");
         }
 
         try
         {
-            var employee = await _employeeRepository.FindByIdAsync(employeeId);
-            if (employee == null)
+            var employee = await _employeeRepository.FindByIdAsync(request.EmployeeId, cancellationToken);
+            if (employee is null)
             {
-                // generic error message
-                // log the exception details internally
-                outputPort.Handle(new EmployeeGetResponse(new[] { new Error("get_employee_failed", "") }));
-                return false;
+                return Error.NotFound("employee.not_found", "Employee was not found.");
             }
 
-            var identityResult = await _identityManager.GetUserByIdAsync(employee.UserId.ToString());
+            var identityResult = await _identityManager.GetUserByIdAsync(employee.UserId, cancellationToken);
             if (identityResult.IsFailure)
             {
-                // generic error message
-                // log the exception details internally
-                outputPort.Handle(new EmployeeGetResponse(new[] { identityResult.Error }));
-                return false;
+                return identityResult.Error;
             }
 
-            var employeeDto = new EmployeeDto(employee.Id,
-                employee.FirstName,
-                employee.LastName,
+            return new EmployeeDto(
+                employee.Id,
+                employee.Name.FirstName,
+                employee.Name.LastName,
                 identityResult.Value.Email,
-                identityResult.Value.UserName
-            );
-
-            outputPort.Handle(new EmployeeGetResponse(employeeDto, true));
-            return true;
+                identityResult.Value.UserName);
         }
         catch (Exception ex)
         {
-            // generic error message
-            // log the exception details internally
-            outputPort.Handle(new EmployeeGetResponse(new[] { new Error("get_employee_failed", ex.Message) }));
-            return false;
+            _logger.LogError(ex, "Unexpected failure while loading employee {EmployeeId}.", request.EmployeeId);
+            return Error.Unexpected("employee.get_failed", "Unable to retrieve employee record.");
         }
     }
 }

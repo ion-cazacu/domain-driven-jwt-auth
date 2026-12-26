@@ -1,44 +1,37 @@
-using Web.Api.Core.Constants;
+using Web.Api.Core.Dtos;
+using Web.Api.Core.Dtos.Identity;
 using Web.Api.Core.Dtos.UseCaseRequest;
-using Web.Api.Core.Dtos.UseCaseResponse;
-using Web.Api.Core.Interfaces;
 using Web.Api.Core.Interfaces.Services;
 using Web.Api.Core.Interfaces.UseCases;
 
 namespace Web.Api.Core.UseCases;
 
+/// <summary>
+/// Rotates a refresh token into a new access/refresh token pair via hashed token lookup.
+/// </summary>
 public sealed class AuthExchangeRefreshTokenUseCase : IAuthExchangeRefreshTokenUseCase
 {
-    private readonly IJwtTokenValidator _jwtTokenValidator;
     private readonly IIdentityManager _identityManager;
 
-    public AuthExchangeRefreshTokenUseCase(IJwtTokenValidator jwtTokenValidator,
-                                           IIdentityManager identityManager)
+    /// <summary>Initializes a new instance of <see cref="AuthExchangeRefreshTokenUseCase"/>.</summary>
+    public AuthExchangeRefreshTokenUseCase(IIdentityManager identityManager)
     {
-        _jwtTokenValidator = jwtTokenValidator;
         _identityManager = identityManager;
     }
 
-    public async Task<bool> Handle(AuthExchangeRefreshTokenRequest message, IOutputPort<AuthExchangeRefreshTokenResponse> outputPort)
+    /// <inheritdoc />
+    public async Task<Result<AuthDto>> ExecuteAsync(
+        AuthExchangeRefreshTokenRequest request,
+        CancellationToken cancellationToken = default)
     {
-        var claimPrincipal = _jwtTokenValidator.GetPrincipalFromToken(message.AccessToken, message.SigningKey);
-        if (claimPrincipal == null)
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
         {
-            outputPort.Handle(new AuthExchangeRefreshTokenResponse([], false, "Invalid Token."));
-            return false;
+            return Error.Unauthorized("auth.refresh_token_missing", "Refresh token is required.");
         }
 
-        var userId = claimPrincipal.FindFirst(IdentityConstants.Claims.UserId);
-        //var userId = claimPrincipal.Claims.First(c => c.Type == IdentityConstants.Claims.UserId);
-
-        var result = await _identityManager.ExchangeRefreshTokenAsync(userId.Value, message.RefreshToken);
-        if (result.IsFailure)
-        {
-            outputPort.Handle(new AuthExchangeRefreshTokenResponse(new[] { result.Error }));
-            return false;
-        }
-        
-        outputPort.Handle(new AuthExchangeRefreshTokenResponse(result.Value.AccessToken, result.Value.RefreshToken, true));
-        return true;
+        return await _identityManager.RefreshTokenAsync(
+            request.RefreshToken,
+            request.RemoteIpAddress,
+            cancellationToken);
     }
 }

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore DomainDrivenJwtAuth.slnx
+
+      - name: Verify formatting
+        run: dotnet format DomainDrivenJwtAuth.slnx --verify-no-changes --no-restore
+
+      - name: Build solution
+        run: dotnet build DomainDrivenJwtAuth.slnx --no-restore -c Release
+
+      - name: Run tests
+        run: dotnet test DomainDrivenJwtAuth.slnx --no-build -c Release --verbosity normal
+
+      - name: Check vulnerable packages
+        run: dotnet list DomainDrivenJwtAuth.slnx package --vulnerable --include-transitive

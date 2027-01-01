@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration.Json;
 using Web.Api;
 using Web.Api.Core;
 using Web.Api.Infrastructure;
@@ -5,7 +6,14 @@ using Web.Api.Infrastructure.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration.AddJsonFile("identity-seed.json", optional: false, reloadOnChange: true);
+// Insert seed defaults at lowest precedence so appsettings, user secrets, env vars, and test overrides win.
+builder.Configuration.Sources.Insert(0, new JsonConfigurationSource
+{
+    FileProvider = builder.Environment.ContentRootFileProvider,
+    Path = "identity-seed.json",
+    Optional = false,
+    ReloadOnChange = true
+});
 
 if (builder.Environment.IsDevelopment())
 {

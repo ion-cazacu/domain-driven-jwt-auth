@@ -35,26 +35,35 @@ public static class DependencyInjection
     {
         services.AddSingleton(TimeProvider.System);
 
-        services.AddPersistenceConfiguration(configuration);
+        services.AddPersistenceConfiguration();
         services.AddIdentityConfiguration(configuration);
         services.AddAuthConfiguration(configuration, environment);
         return services;
     }
 
-    private static void AddPersistenceConfiguration(this IServiceCollection services, IConfiguration configuration)
+    private static void AddPersistenceConfiguration(this IServiceCollection services)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "ConnectionStrings:DefaultConnection must be configured via appsettings, user secrets, or environment variables.");
-        }
+        services.AddOptions<DatabaseOptions>()
+            .Configure<IConfiguration>((options, config) =>
+                options.DefaultConnection = config.GetConnectionString("DefaultConnection") ?? string.Empty)
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.DefaultConnection),
+                "ConnectionStrings:DefaultConnection must be configured via appsettings, user secrets, or environment variables.")
+            .ValidateOnStart();
 
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-        services.AddDbContext<AppIdentityDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<AppDbContext>((sp, options) =>
+            options.UseNpgsql(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.DefaultConnection));
+
+        services.AddDbContext<AppIdentityDbContext>((sp, options) =>
+            options.UseNpgsql(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.DefaultConnection));
 
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+    }
+
+    private sealed class DatabaseOptions
+    {
+        public string DefaultConnection { get; set; } = string.Empty;
     }
 
     private static void AddIdentityConfiguration(this IServiceCollection services, IConfiguration configuration)

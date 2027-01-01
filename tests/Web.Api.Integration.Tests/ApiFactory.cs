@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 using Web.Api.Infrastructure.Data;
@@ -60,24 +59,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
 
-        builder.ConfigureAppConfiguration((_, config) =>
-        {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:DefaultConnection"] = _postgres.GetConnectionString(),
-                ["AuthOptions:SecretKey"] = TestSigningKey,
-                ["AuthOptions:RequireHttpsMetadata"] = "false",
-                ["AuthOptions:EnableRefreshTokenInBody"] = _enableRefreshTokenInBody.ToString(),
-                ["JwtIssuerOptions:Issuer"] = "https://tests.local",
-                ["JwtIssuerOptions:Audience"] = "https://tests-app.local",
-                ["JwtIssuerOptions:ValidForMinutes"] = "15",
-                ["IdentitySeed:RunOnStartup"] = "false",
-                ["IdentitySeed:BootstrapAdmin:Enabled"] = "true",
-                ["IdentitySeed:BootstrapAdmin:Email"] = AdminEmail,
-                ["IdentitySeed:BootstrapAdmin:Password"] = AdminPassword,
-                ["IdentitySeed:BootstrapAdmin:FirstName"] = "Admin",
-                ["IdentitySeed:BootstrapAdmin:LastName"] = "Tester"
-            });
-        });
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
+        builder.UseSetting("AuthOptions:SecretKey", TestSigningKey);
+        builder.UseSetting("AuthOptions:RequireHttpsMetadata", "false");
+        builder.UseSetting("AuthOptions:EnableRefreshTokenInBody", _enableRefreshTokenInBody.ToString());
+        builder.UseSetting("JwtIssuerOptions:Issuer", "https://tests.local");
+        builder.UseSetting("JwtIssuerOptions:Audience", "https://tests-app.local");
+        builder.UseSetting("JwtIssuerOptions:ValidForMinutes", "15");
+        builder.UseSetting("IdentitySeed:RunOnStartup", "false");
+        builder.UseSetting("IdentitySeed:BootstrapAdmin:Enabled", "true");
+        builder.UseSetting("IdentitySeed:BootstrapAdmin:Email", AdminEmail);
+        builder.UseSetting("IdentitySeed:BootstrapAdmin:Password", AdminPassword);
+        builder.UseSetting("IdentitySeed:BootstrapAdmin:FirstName", "Admin");
+        builder.UseSetting("IdentitySeed:BootstrapAdmin:LastName", "Tester");
     }
 }

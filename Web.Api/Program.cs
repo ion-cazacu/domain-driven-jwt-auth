@@ -40,7 +40,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-if (builder.Configuration.GetValue("IdentitySeed:RunOnStartup", true))
+if (app.Configuration.GetValue("IdentitySeed:RunOnStartup", true))
 {
     await app.Services.SeedIdentityAsync();
 }
